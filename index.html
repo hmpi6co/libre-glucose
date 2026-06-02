@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>リブレ血糖モニタリング</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#f4f1e9;--paper-2:#fbf9f3;--ink:#23302f;--ink-soft:#5d6b69;--line:#e2ddd0;
+    --teal:#1c7a6c;--teal-soft:#dcebe7;--high:#d8694a;--low:#3f74c9;--amber:#c98a1b;
+    --shadow:0 1px 2px rgba(35,48,47,.05),0 8px 28px -12px rgba(35,48,47,.18);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:"Zen Kaku Gothic New",sans-serif;
+    background:radial-gradient(1200px 600px at 80% -10%, #eef4f0 0%, transparent 60%),var(--paper);
+    color:var(--ink);line-height:1.65;-webkit-font-smoothing:antialiased;padding:24px 16px 64px}
+  .num{font-family:"Outfit",sans-serif;font-variant-numeric:tabular-nums}
+  .wrap{max-width:980px;margin:0 auto}
+  header.app{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:24px}
+  header.app h1{font-size:1.5rem;font-weight:700;display:flex;align-items:center;gap:10px}
+  header.app .dot{width:11px;height:11px;border-radius:50%;background:var(--teal);box-shadow:0 0 0 4px var(--teal-soft)}
+  header.app p{color:var(--ink-soft);font-size:.85rem;margin-top:2px}
+  .controls{display:flex;gap:10px;flex-wrap:wrap}
+  .btn{font-family:inherit;font-size:.85rem;font-weight:500;cursor:pointer;border:1px solid var(--line);
+    background:var(--paper-2);color:var(--ink);padding:9px 15px;border-radius:11px;transition:.15s;
+    display:inline-flex;align-items:center;gap:7px}
+  .btn:hover{border-color:var(--teal);color:var(--teal)}
+  .btn.primary{background:var(--teal);color:#fff;border-color:var(--teal)}
+  .btn.primary:hover{background:#176255;color:#fff}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+  .card{background:var(--paper-2);border:1px solid var(--line);border-radius:18px;padding:20px;box-shadow:var(--shadow);margin-bottom:18px}
+  .card h2{font-size:.95rem;font-weight:700;margin-bottom:14px;display:flex;align-items:center;gap:8px}
+  .card h2 .tag{font-size:.7rem;font-weight:500;color:var(--ink-soft);background:var(--paper);border:1px solid var(--line);padding:2px 8px;border-radius:20px}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:18px}
+  .stat{background:var(--paper-2);border:1px solid var(--line);border-radius:16px;padding:16px 14px;box-shadow:var(--shadow)}
+  .stat .label{font-size:.72rem;color:var(--ink-soft);font-weight:500}
+  .stat .val{font-family:"Outfit";font-size:1.9rem;font-weight:600;line-height:1.1;margin-top:6px}
+  .stat .unit{font-size:.8rem;color:var(--ink-soft);font-weight:400;margin-left:3px}
+  .stat .sub{font-size:.72rem;color:var(--ink-soft);margin-top:3px}
+  .tir-bar{height:7px;border-radius:6px;margin-top:10px;display:flex;overflow:hidden;background:var(--line)}
+  .tir-bar i{display:block;height:100%}
+  .chart-box{position:relative;height:340px}
+  .log-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  @media(max-width:680px){.stats{grid-template-columns:repeat(2,1fr)}.log-grid{grid-template-columns:1fr}}
+  label.f{display:block;font-size:.75rem;color:var(--ink-soft);font-weight:500;margin-bottom:5px}
+  input,select,textarea{font-family:inherit;font-size:.9rem;width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink)}
+  input:focus,select:focus,textarea:focus{outline:none;border-color:var(--teal)}
+  .row{display:flex;gap:10px;margin-bottom:12px}.row>*{flex:1}
+  .chips{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:12px}
+  .chip{font-size:.78rem;padding:6px 12px;border-radius:20px;border:1px solid var(--line);background:var(--paper);cursor:pointer;transition:.12s}
+  .chip.on{background:var(--teal);color:#fff;border-color:var(--teal)}
+  .log-list{max-height:300px;overflow:auto;display:flex;flex-direction:column;gap:8px}
+  .log-item{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--paper)}
+  .log-item .ic{width:30px;height:30px;border-radius:9px;flex:none;display:grid;place-items:center;font-size:1rem}
+  .log-item .when{font-size:.72rem;color:var(--ink-soft)}
+  .log-item .txt{font-size:.85rem}
+  .log-item img.thumb{width:46px;height:46px;border-radius:8px;object-fit:cover;flex:none}
+  .log-item .del{margin-left:auto;border:none;background:none;color:var(--ink-soft);cursor:pointer;font-size:1rem;flex:none}
+  .badge{display:inline-block;font-size:.68rem;font-weight:600;padding:1px 7px;border-radius:10px;margin-left:6px}
+  .badge.carb{background:#fff3df;color:var(--amber)}
+  .badge.glu{background:var(--teal-soft);color:var(--teal)}
+  .badge.lowglu{background:#e6edfb;color:var(--low)}
+  .empty{color:var(--ink-soft);font-size:.82rem;text-align:center;padding:24px}
+  .ai-out{font-size:.9rem;line-height:1.8;background:var(--paper);border:1px dashed var(--line);border-radius:14px;padding:18px;margin-top:14px;min-height:60px}
+  .ai-out:empty{display:none}
+  .ai-out h3{font-size:.9rem;color:var(--teal);margin:14px 0 4px}.ai-out h3:first-child{margin-top:0}
+  .loading{display:inline-block;width:14px;height:14px;border:2px solid var(--teal-soft);border-top-color:var(--teal);border-radius:50%;animation:spin .7s linear infinite;vertical-align:-2px}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .hint{font-size:.78rem;color:var(--ink-soft);background:var(--teal-soft);border-radius:10px;padding:10px 13px;margin-bottom:14px}
+  .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:.75rem;color:var(--ink-soft);margin-top:10px}
+  .legend span{display:inline-flex;align-items:center;gap:6px}.legend i{width:14px;height:3px;border-radius:2px;display:inline-block}
+  .ev-list{display:flex;flex-direction:column;gap:8px}
+  .ev{display:flex;align-items:center;gap:12px;padding:11px 14px;border:1px solid var(--line);border-radius:12px;background:var(--paper)}
+  .ev .nadir{font-family:"Outfit";font-size:1.3rem;font-weight:600;color:var(--low);min-width:46px}
+  .ev .meta{font-size:.82rem}.ev .meta .t{color:var(--ink-soft);font-size:.74rem}
+  .ev .noct{margin-left:auto;font-size:.7rem;background:#e6edfb;color:var(--low);padding:2px 9px;border-radius:20px;font-weight:600}
+  .footnote{font-size:.72rem;color:var(--ink-soft);text-align:center;margin-top:28px;line-height:1.7}
+  .photo-area{display:none;margin-bottom:12px}
+  .photo-area.show{display:block}
+  .photo-prev{width:80px;height:80px;border-radius:10px;object-fit:cover;border:1px solid var(--line);margin-top:8px;display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="app">
+    <div>
+      <h1><span class="dot"></span>リブレ血糖モニタリング</h1>
+      <p>LibreView CSV対応・低血糖イベント検出・症状相関・食事写真AI解析</p>
+    </div>
+    <div class="controls">
+      <span id="saveStatus" style="font-size:.72rem;color:var(--ink-soft);align-self:center"></span>
+      <label class="btn" for="csv">📄 CSVを読み込む</label>
+      <input type="file" id="csv" accept=".csv,.txt" hidden>
+      <button class="btn" id="sampleBtn">🧪 サンプル</button>
+      <button class="btn" id="resetBtn" title="保存データを全消去">🗑 全消去</button>
+    </div>
+  </header>
+
+  <section class="stats" id="stats">
+    <div class="stat"><div class="label">平均血糖</div><div class="val num" id="s-avg">–</div><div class="sub" id="s-period">CSVを読み込んでください</div></div>
+    <div class="stat"><div class="label">Time in Range</div><div class="val num" id="s-tir">–</div><div class="tir-bar" id="s-tirbar"></div></div>
+    <div class="stat"><div class="label">最高 / 最低</div><div class="val num" id="s-mm">–</div><div class="sub" id="s-mmt"></div></div>
+    <div class="stat"><div class="label">推定HbA1c (GMI)</div><div class="val num" id="s-gmi">–</div><div class="sub">参考値</div></div>
+  </section>
+
+  <section class="card">
+    <h2>血糖トレンド <span class="tag" id="rangeTag">目標 70–180 mg/dL</span></h2>
+    <div class="row" style="max-width:420px">
+      <div><label class="f">下限 (mg/dL)</label><input type="number" id="low" value="70"></div>
+      <div><label class="f">上限 (mg/dL)</label><input type="number" id="high" value="180"></div>
+    </div>
+    <div class="chart-box"><canvas id="chart"></canvas></div>
+    <div class="legend">
+      <span><i style="background:var(--teal)"></i>血糖値</span>
+      <span><i style="background:var(--teal-soft);height:10px;width:14px"></i>目標範囲</span>
+      <span>🍚食事 / 😣症状 / 💊服薬 / 🏃運動</span>
+    </div>
+  </section>
+
+  <section class="card" id="evCard" style="display:none">
+    <h2>低血糖イベント自動検出 <span class="tag" id="evTag"></span></h2>
+    <div class="hint">下限未満が続いた区間を抽出します。22時〜6時は「夜間」として自動フラグ。リブレは回数だけですが、ここでは時刻・継続・最低値まで出します。</div>
+    <div class="ev-list" id="evList"></div>
+  </section>
+
+  <section class="card">
+    <h2>食事・症状ログ</h2>
+    <div class="hint">食事は写真を付けるとAIが内容・糖質を推定。症状を記録すると、その時刻の血糖値が自動で並びます。</div>
+    <div class="log-grid">
+      <div>
+        <div class="chips" id="typeChips">
+          <span class="chip on" data-type="meal">🍚 食事</span>
+          <span class="chip" data-type="symptom">😣 症状</span>
+          <span class="chip" data-type="med">💊 服薬</span>
+          <span class="chip" data-type="exercise">🏃 運動</span>
+        </div>
+        <div class="photo-area show" id="photoArea">
+          <label class="btn" for="photo" style="font-size:.8rem">📷 食事の写真（任意・AIが糖質推定）</label>
+          <input type="file" id="photo" accept="image/*" hidden>
+          <img id="photoPrev" class="photo-prev">
+        </div>
+        <div class="row"><div><label class="f">日時</label><input type="datetime-local" id="logTime"></div></div>
+        <div class="row"><div><label class="f">内容（写真があれば空欄でOK）</label>
+          <textarea id="logText" rows="2" placeholder="例：白米2杯／だるい・吐き気／散歩30分"></textarea></div></div>
+        <button class="btn primary" id="addLog">＋ 記録を追加</button>
+      </div>
+      <div>
+        <label class="f">記録一覧</label>
+        <div class="log-list" id="logList"><div class="empty">まだ記録がありません</div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>AI解析 <span class="tag">Claude</span></h2>
+    <div class="hint">統計・低血糖イベント・症状・食事（推定糖質）をまとめてClaudeに渡し、総評／パターン／症状と血糖の関係／受診時メモ案を日本語で生成します。</div>
+    <div class="row" style="max-width:560px;align-items:flex-end">
+      <div style="flex:3"><label class="f">Anthropic APIキー（このチャットのプレビュー内では不要。ダウンロード版/GitHub Pagesで使うときだけ入力）</label>
+        <input type="password" id="apiKey" placeholder="sk-ant-..." autocomplete="off"></div>
+      <button class="btn" id="saveKey" style="flex:1">保存</button>
+    </div>
+    <button class="btn primary" id="analyzeBtn" disabled>🔍 この期間を解析する</button>
+    <div class="ai-out" id="aiOut"></div>
+  </section>
+
+  <p class="footnote">
+    医療機器の診断・治療を置き換えるものではありません。GMIはCGM平均からの推定値です。<br>
+    このプレビューはデータをブラウザ内のみで保持します（リロードで消えます）。GitHub Pages版では localStorage / Notion同期を追加できます。
+  </p>
+</div>
+
+<script>
+let glucose=[], logs=[], chart=null, currentType="meal", pendingPhoto=null;
+const NIGHT_START=22, NIGHT_END=6;
+const typeMeta={
+  meal:{icon:"🍚",label:"食事",color:"#1c7a6c"},
+  symptom:{icon:"😣",label:"症状",color:"#d8694a"},
+  med:{icon:"💊",label:"服薬",color:"#7a5bc9"},
+  exercise:{icon:"🏃",label:"運動",color:"#3f74c9"},
+};
+
+function parseCSVLine(line){
+  const out=[];let cur="";let q=false;
+  for(let i=0;i<line.length;i++){const c=line[i];
+    if(c==='"'){if(q&&line[i+1]==='"'){cur+='"';i++}else q=!q}
+    else if(c===','&&!q){out.push(cur);cur=""}else cur+=c}
+  out.push(cur);return out;
+}
+function parseTimestamp(s){
+  if(!s)return null;s=s.trim();
+  let m=s.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})[ T](\d{1,2}):(\d{2})/);
+  if(m)return new Date(+m[1],+m[2]-1,+m[3],+m[4],+m[5]);
+  m=s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})[ ]+(\d{1,2}):(\d{2})\s*([AaPp][Mm])?/);
+  if(m){let h=+m[4];const ap=(m[6]||"").toUpperCase();
+    if(ap==="PM"&&h<12)h+=12;if(ap==="AM"&&h===12)h=0;
+    return new Date(+m[3],+m[1]-1,+m[2],h,+m[5])}
+  const d=new Date(s);return isNaN(d)?null:d;
+}
+function loadCSV(text){
+  const lines=text.split(/\r?\n/).filter(l=>l.trim()!=="");
+  let hi=lines.findIndex(l=>/timestamp|タイムスタンプ/i.test(l));
+  if(hi<0)hi=0;
+  const head=parseCSVLine(lines[hi]).map(h=>h.trim());
+  const find=(...keys)=>head.findIndex(h=>keys.some(k=>h.toLowerCase().includes(k.toLowerCase())));
+  const tsIdx=find("timestamp","タイムスタンプ");
+  const histIdx=find("過去のグルコース","過去","履歴","historic glucose");
+  const scanIdx=find("スキャン","scan glucose");
+  const mmol=head.some(h=>/mmol/i.test(h)&&/グルコース|glucose/i.test(h));
+  const rows=[];
+  for(let i=hi+1;i<lines.length;i++){
+    const c=parseCSVLine(lines[i]);
+    const t=parseTimestamp(c[tsIdx]);if(!t)continue;
+    let raw=(histIdx>=0?(c[histIdx]||"").trim():"")||(scanIdx>=0?(c[scanIdx]||"").trim():"");
+    if(raw==="")continue;
+    let v=parseFloat(raw);if(isNaN(v))continue;
+    if(mmol)v=v*18;
+    rows.push({t,v:Math.round(v)});
+  }
+  rows.sort((a,b)=>a.t-b.t);
+  if(rows.length===0){alert("血糖データを読み取れませんでした。LibreViewの「グルコースデータのダウンロード」で出したCSVか確認してください。");return}
+  glucose=rows;afterLoad();saveState();
+}
+
+function sampleData(){
+  glucose=[];logs=[];
+  const base=new Date();base.setHours(0,0,0,0);base.setDate(base.getDate()-1);
+  const meals=[{h:7,name:"トースト・コーヒー",spike:55},{h:12.5,name:"ラーメン・餃子",spike:80},{h:19,name:"白米・焼き魚",spike:48}];
+  for(let min=0;min<60*40;min+=15){
+    const t=new Date(base.getTime()+min*60000);
+    const hr=t.getHours()+t.getMinutes()/60+(min>=1440?24:0);
+    let v=92+8*Math.sin(min/120);
+    meals.forEach(me=>[me.h,me.h+24].forEach(c=>{const d=hr-c;if(d>=0&&d<3)v+=me.spike*Math.exp(-((d-0.6)**2)/0.4)}));
+    const d2=hr-3;if(d2>0&&d2<2)v-=22*Math.exp(-((d2-0.7)**2)/0.3);
+    v+=(Math.random()-0.5)*5;glucose.push({t,v:Math.round(v)});
+  }
+  meals.forEach(me=>logs.push({t:new Date(base.getTime()+me.h*3600000),type:"meal",text:me.name,photo:null,carbs:null}));
+  logs.push({t:new Date(base.getTime()+3.5*3600000),type:"symptom",text:"明け方に目が覚めて動悸・発汗",photo:null,carbs:null});
+  logs.sort((a,b)=>a.t-b.t);afterLoad();
+}
+
+function fmtT(d){return `${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`}
+function fmtHM(d){return `${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`}
+function S(id,html){document.getElementById(id).innerHTML=html}
+function computeStats(){
+  const low=+low_.value,high=+high_.value;
+  const vals=glucose.map(g=>g.v);
+  const avg=Math.round(vals.reduce((a,b)=>a+b,0)/vals.length);
+  const tir=Math.round(glucose.filter(g=>g.v>=low&&g.v<=high).length/vals.length*100);
+  const tlo=Math.round(glucose.filter(g=>g.v<low).length/vals.length*100);
+  const thi=Math.round(glucose.filter(g=>g.v>high).length/vals.length*100);
+  const maxG=glucose.reduce((a,b)=>b.v>a.v?b:a),minG=glucose.reduce((a,b)=>b.v<a.v?b:a);
+  const gmi=(3.31+0.02392*avg).toFixed(1);
+  S("s-avg",`${avg}<span class="unit">mg/dL</span>`);
+  document.getElementById("s-period").textContent=`${fmtT(glucose[0].t)} – ${fmtT(glucose.at(-1).t)}`;
+  S("s-tir",`${tir}<span class="unit">%</span>`);
+  document.getElementById("s-tirbar").innerHTML=`<i style="width:${tlo}%;background:var(--low)"></i><i style="width:${tir}%;background:var(--teal)"></i><i style="width:${thi}%;background:var(--high)"></i>`;
+  S("s-mm",`${maxG.v}<span class="unit">/</span>${minG.v}`);
+  document.getElementById("s-mmt").textContent=`高:${fmtT(maxG.t)}  低:${fmtT(minG.t)}`;
+  S("s-gmi",`${gmi}<span class="unit">%</span>`);
+  document.getElementById("rangeTag").textContent=`目標 ${low}–${high} mg/dL`;
+  return {avg,tir,tlo,thi,low,high,max:maxG,min:minG,gmi,n:vals.length};
+}
+
+function detectLowEvents(){
+  const low=+low_.value;const ev=[];let cur=null;
+  for(const g of glucose){
+    if(g.v<low){if(!cur)cur={start:g.t,end:g.t,nadir:g.v};else{cur.end=g.t;cur.nadir=Math.min(cur.nadir,g.v)}}
+    else{if(cur){ev.push(cur);cur=null}}
+  }
+  if(cur)ev.push(cur);
+  return ev.map(e=>{e.dur=Math.round((e.end-e.start)/60000);
+    const h=e.start.getHours();e.night=(h>=NIGHT_START||h<NIGHT_END);return e});
+}
+function renderLowEvents(){
+  const ev=detectLowEvents();const card=document.getElementById("evCard");
+  if(ev.length===0){card.style.display="none";return}
+  card.style.display="";
+  const nightN=ev.filter(e=>e.night).length;
+  document.getElementById("evTag").textContent=`${ev.length}件${nightN?`・うち夜間${nightN}件`:""}`;
+  document.getElementById("evList").innerHTML=ev.map(e=>`
+    <div class="ev"><div class="nadir num">${e.nadir}</div>
+      <div class="meta"><div>${e.dur>=1?e.dur+"分継続":"瞬間的"}・最低 ${e.nadir} mg/dL</div>
+      <div class="t">${fmtT(e.start)} 〜 ${fmtHM(e.end)}</div></div>
+      ${e.night?'<span class="noct">🌙 夜間</span>':''}</div>`).join("");
+}
+
+function valueAt(t){let best=glucose[0],bd=Infinity;for(const g of glucose){const d=Math.abs(g.t-t);if(d<bd){bd=d;best=g}}return best?best.v:null}
+function drawChart(){
+  const low=+low_.value,high=+high_.value;
+  const data=glucose.map(g=>({x:g.t,y:g.v}));
+  const events=logs.map(l=>({x:l.t,y:valueAt(l.t),meta:l}));
+  if(chart)chart.destroy();
+  const band={id:"band",beforeDraw(c){const{ctx,chartArea:a,scales:{y}}=c;if(!a)return;
+    const yt=y.getPixelForValue(high),yb=y.getPixelForValue(low);
+    ctx.save();ctx.fillStyle="rgba(28,122,108,.10)";ctx.fillRect(a.left,yt,a.right-a.left,yb-yt);ctx.restore()}};
+  chart=new Chart(document.getElementById("chart"),{type:"line",
+    data:{datasets:[
+      {label:"血糖値",data,parsing:false,borderColor:"#1c7a6c",borderWidth:2,tension:.35,pointRadius:0},
+      {label:"イベント",data:events,parsing:false,showLine:false,pointRadius:7,pointHoverRadius:9,
+        pointBackgroundColor:events.map(e=>typeMeta[e.meta.type].color),pointBorderColor:"#fff",pointBorderWidth:2}
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,animation:false,
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>{
+        if(c.datasetIndex===1){const m=c.raw.meta;return `${typeMeta[m.type].icon} ${m.text}${m.carbs?` (糖質~${m.carbs}g)`:""}`}
+        return `${c.parsed.y} mg/dL`}}}},
+      scales:{x:{type:"time",time:{unit:"hour",displayFormats:{hour:"M/d HH:mm"}},
+          grid:{color:"#ece7da"},ticks:{color:"#5d6b69",maxRotation:0,font:{family:"Outfit"}}},
+        y:{suggestedMin:40,suggestedMax:Math.max(220,high+40),grid:{color:"#ece7da"},
+          ticks:{color:"#5d6b69",font:{family:"Outfit"}},title:{display:true,text:"mg/dL",color:"#5d6b69"}}}},
+    plugins:[band]});
+}
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/luxon/3.4.4/luxon.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chartjs-adapter-luxon/1.3.1/chartjs-adapter-luxon.umd.min.js"></script>
+<script>
+const low_=document.getElementById("low"),high_=document.getElementById("high");
+
+/* ---------- Claude呼び出し（キーがあれば自分のキー、なければプレビューの仕組み） ---------- */
+function getApiKey(){try{return localStorage.getItem("libre-anthropic-key")||""}catch(e){return ""}}
+function claudeFetch(body){
+  const key=getApiKey();
+  const headers={"Content-Type":"application/json"};
+  if(key){headers["x-api-key"]=key;headers["anthropic-version"]="2023-06-01";headers["anthropic-dangerous-direct-browser-access"]="true"}
+  return fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers,body:JSON.stringify(body)});
+}
+
+/* ---------- 永続化（localStorage・使えない環境では自動でメモリ動作） ---------- */
+const STORAGE_KEY="libre-glucose-app-v2";
+let storageOK=true;
+function setSaveStatus(t){document.getElementById("saveStatus").textContent=t}
+function saveState(){
+  try{
+    const payload={
+      glucose:glucose.map(g=>({t:g.t.toISOString(),v:g.v})),
+      logs:logs.map(l=>({t:l.t.toISOString(),type:l.type,text:l.text,photo:l.photo,carbs:l.carbs})),
+      low:low_.value,high:high_.value
+    };
+    localStorage.setItem(STORAGE_KEY,JSON.stringify(payload));
+    setSaveStatus("✓ 保存済み");
+  }catch(e){
+    storageOK=false;
+    setSaveStatus(e.name==="QuotaExceededError"?"⚠ 保存容量オーバー（写真を減らしてください）":"メモリ動作（プレビュー環境）");
+  }
+}
+function loadState(){
+  let raw=null;
+  try{raw=localStorage.getItem(STORAGE_KEY)}catch(e){storageOK=false;setSaveStatus("メモリ動作（プレビュー環境）");return}
+  if(!raw)return;
+  try{
+    const p=JSON.parse(raw);
+    glucose=(p.glucose||[]).map(g=>({t:new Date(g.t),v:g.v}));
+    logs=(p.logs||[]).map(l=>({t:new Date(l.t),type:l.type,text:l.text,photo:l.photo||null,carbs:l.carbs||null}));
+    if(p.low)low_.value=p.low; if(p.high)high_.value=p.high;
+    if(glucose.length)afterLoad(); else if(logs.length){renderLogs();}
+    setSaveStatus("✓ 保存済み");
+  }catch(e){}
+}
+
+/* ---------- 画像圧縮（保存容量とAPI負荷を抑える） ---------- */
+function compressImage(dataUrl,maxDim=900,quality=0.7){
+  return new Promise(res=>{
+    const img=new Image();
+    img.onload=()=>{
+      let{width:w,height:h}=img;
+      if(Math.max(w,h)>maxDim){const s=maxDim/Math.max(w,h);w=Math.round(w*s);h=Math.round(h*s)}
+      const cv=document.createElement("canvas");cv.width=w;cv.height=h;
+      cv.getContext("2d").drawImage(img,0,0,w,h);
+      res(cv.toDataURL("image/jpeg",quality));
+    };
+    img.onerror=()=>res(dataUrl);
+    img.src=dataUrl;
+  });
+}
+
+async function estimatePhoto(dataUrl){
+  const [meta,b64]=dataUrl.split(","); const mime=(meta.match(/data:(.*?);/)||[])[1]||"image/jpeg";
+  let res;
+  try{
+    res=await claudeFetch({model:"claude-sonnet-4-20250514",max_tokens:500,
+        messages:[{role:"user",content:[
+          {type:"image",source:{type:"base64",media_type:mime,data:b64}},
+          {type:"text",text:'この食事写真を見て内容と推定糖質量を答えてください。前置き・コードブロックなしでJSONのみ: {"food":"内容を簡潔に","carbs_g":整数の推定糖質グラム,"note":"血糖への影響の一言"}'}
+        ]}]});
+  }catch(e){throw new Error("通信に失敗しました（ネットワーク/CORS）: "+e.message)}
+  let data;
+  try{data=await res.json()}catch(e){throw new Error("応答が読めません（HTTP "+res.status+"）")}
+  if(!res.ok||data.error){throw new Error("APIエラー: "+(data.error?data.error.message:res.status))}
+  let txt=(data.content||[]).filter(b=>b.type==="text").map(b=>b.text).join("").trim();
+  if(!txt)throw new Error("空の応答が返りました");
+  const j=txt.replace(/```json|```/g,"").match(/\{[\s\S]*\}/);
+  if(j){try{return JSON.parse(j[0])}catch(e){}}
+  // JSONにできなくても、本文を内容として活かす
+  return {food:txt.replace(/\s+/g," ").slice(0,80),carbs_g:null,note:""};
+}
+
+function renderLogs(){
+  const el=document.getElementById("logList");
+  if(logs.length===0){el.innerHTML='<div class="empty">まだ記録がありません</div>';return}
+  el.innerHTML="";
+  logs.slice().sort((a,b)=>b.t-a.t).forEach(l=>{
+    const m=typeMeta[l.type],idx=logs.indexOf(l);
+    let extra="";
+    if(l.type==="meal"&&l.carbs)extra+=`<span class="badge carb">糖質~${l.carbs}g</span>`;
+    if(l.type==="symptom"&&glucose.length){const gv=valueAt(l.t);
+      extra+=`<span class="badge ${gv<(+low_.value)?'lowglu':'glu'}">血糖 ${gv}${gv<(+low_.value)?' ⚠低':''}</span>`}
+    const div=document.createElement("div");div.className="log-item";
+    div.innerHTML=`${l.photo?`<img class="thumb" src="${l.photo}">`:`<div class="ic" style="background:${m.color}22;color:${m.color}">${m.icon}</div>`}
+      <div><div class="when">${fmtT(l.t)} ・ ${m.label}</div><div class="txt">${l.text||""}${extra}</div></div>
+      <button class="del" data-i="${idx}">×</button>`;
+    el.appendChild(div);
+  });
+  el.querySelectorAll(".del").forEach(b=>b.onclick=()=>{logs.splice(+b.dataset.i,1);renderLogs();if(glucose.length)drawChart();saveState()});
+}
+
+async function analyze(){
+  const btn=document.getElementById("analyzeBtn"),out=document.getElementById("aiOut");
+  btn.disabled=true;out.innerHTML='<span class="loading"></span> 解析中…';
+  const st=computeStats();const ev=detectLowEvents();
+  const evText=ev.length?ev.map(e=>`${fmtT(e.start)}〜${fmtHM(e.end)} ${e.dur}分 最低${e.nadir}${e.night?"（夜間）":""}`).join("\n"):"なし";
+  const sorted=logs.slice().sort((a,b)=>a.t-b.t);
+  const logText=sorted.length?sorted.map(l=>{
+    let s=`${fmtT(l.t)} [${typeMeta[l.type].label}] ${l.text}`;
+    if(l.carbs)s+=` (推定糖質${l.carbs}g)`;
+    if(l.type==="symptom"&&glucose.length)s+=` ←この時刻の血糖 ${valueAt(l.t)}mg/dL`;
+    return s}).join("\n"):"（記録なし）";
+  const prompt=`あなたは血糖モニタリングのデータを本人向けにやさしく解説する役割です。専門用語は噛み砕き、診断や薬の指示はせず傾向と気づきにとどめてください。
+
+# CGMデータ概要
+期間: ${fmtT(glucose[0].t)}〜${fmtT(glucose.at(-1).t)}（${st.n}点）
+平均血糖 ${st.avg} mg/dL ／ 推定HbA1c(GMI) ${st.gmi}%
+Time in Range(${st.low}-${st.high}) ${st.tir}% ／ 低血糖域 ${st.tlo}% ／ 高血糖域 ${st.thi}%
+最高 ${st.max.v}(${fmtT(st.max.t)}) ／ 最低 ${st.min.v}(${fmtT(st.min.t)})
+
+# 低血糖イベント（下限未満の連続区間）
+${evText}
+
+# 食事・症状ログ
+${logText}
+
+# 出力（見出し「##」をそのまま使用）
+## 今日の総評
+## 気づいたパターン（食事と血糖、時間帯の傾向）
+## 症状と血糖の関係（症状ログがあれば血糖値と対応づけて言及）
+## 受診時メモ案（医師に見せられる箇条書き 3〜5点）
+簡潔に、日本語で。`;
+  try{
+    const res=await claudeFetch({model:"claude-sonnet-4-20250514",max_tokens:1200,messages:[{role:"user",content:prompt}]});
+    const data=await res.json();
+    if(!res.ok||data.error){throw new Error(data.error?data.error.message:("HTTP "+res.status))}
+    let txt=(data.content||[]).filter(b=>b.type==="text").map(b=>b.text).join("\n").trim();
+    txt=txt.replace(/^##\s*(.+)$/gm,'<h3>$1</h3>').replace(/\n/g,"<br>");
+    out.innerHTML=txt||"（応答が取得できませんでした）";
+  }catch(e){out.innerHTML="解析でエラー："+e.message+"<br><br>※「Load failed」はプレビュー外で開いている合図です。このチャット内のプレビューで開くか、上のAPIキーを設定してください。"}
+  finally{btn.disabled=false}
+}
+
+function afterLoad(){computeStats();drawChart();renderLowEvents();renderLogs();document.getElementById("analyzeBtn").disabled=false}
+
+document.getElementById("csv").addEventListener("change",e=>{const f=e.target.files[0];if(!f)return;
+  const r=new FileReader();r.onload=()=>loadCSV(r.result);r.readAsText(f,"UTF-8")});
+document.getElementById("sampleBtn").onclick=sampleData;
+[low_,high_].forEach(el=>el.addEventListener("change",()=>{if(glucose.length){computeStats();drawChart();renderLowEvents();renderLogs()}saveState()}));
+document.getElementById("typeChips").addEventListener("click",e=>{const c=e.target.closest(".chip");if(!c)return;
+  document.querySelectorAll(".chip").forEach(x=>x.classList.remove("on"));c.classList.add("on");currentType=c.dataset.type;
+  document.getElementById("photoArea").classList.toggle("show",currentType==="meal")});
+document.getElementById("photo").addEventListener("change",e=>{const f=e.target.files[0];if(!f)return;
+  const r=new FileReader();r.onload=async()=>{pendingPhoto=await compressImage(r.result);
+    const p=document.getElementById("photoPrev");p.src=pendingPhoto;p.style.display="block"};
+  r.readAsDataURL(f)});
+document.getElementById("addLog").onclick=async()=>{
+  const tv=document.getElementById("logTime").value,txt=document.getElementById("logText").value.trim();
+  if(!tv){alert("日時を入れてください");return}
+  const entry={t:new Date(tv),type:currentType,text:txt,photo:(currentType==="meal"?pendingPhoto:null),carbs:null};
+  const btn=document.getElementById("addLog");
+  if(entry.photo){btn.disabled=true;btn.innerHTML='<span class="loading"></span> 写真を解析中…';
+    try{const r=await estimatePhoto(entry.photo);entry.carbs=r.carbs_g;if(!entry.text)entry.text=r.food+(r.note?`（${r.note}）`:"")}
+    catch(e){entry.text=entry.text||"（写真の解析に失敗）";setSaveStatus("写真解析エラー: "+e.message);alert("写真の解析に失敗しました。\n\n理由: "+e.message+"\n\n※食事写真のAI解析は、このチャット内のプレビューでのみ動きます。ダウンロード版やGitHub Pages版では自分のAPIキー設定が必要です。")}
+    btn.disabled=false;btn.innerHTML="＋ 記録を追加"}
+  logs.push(entry);logs.sort((a,b)=>a.t-b.t);
+  document.getElementById("logText").value="";pendingPhoto=null;
+  const p=document.getElementById("photoPrev");p.style.display="none";p.src="";
+  renderLogs();if(glucose.length)drawChart();saveState()};
+document.getElementById("analyzeBtn").onclick=analyze;
+document.getElementById("saveKey").onclick=()=>{
+  const k=document.getElementById("apiKey").value.trim();
+  try{
+    if(k)localStorage.setItem("libre-anthropic-key",k);else localStorage.removeItem("libre-anthropic-key");
+    alert(k?"APIキーを保存しました（この端末のブラウザ内のみ。コードやGitHubには保存されません）":"APIキーを削除しました");
+  }catch(e){alert("保存できません："+e.message)}
+};
+document.getElementById("resetBtn").onclick=()=>{
+  if(!confirm("保存した血糖データとログをすべて消去します。よろしいですか？"))return;
+  try{localStorage.removeItem(STORAGE_KEY)}catch(e){}
+  glucose=[];logs=[];if(chart){chart.destroy();chart=null}
+  document.getElementById("evCard").style.display="none";
+  document.getElementById("analyzeBtn").disabled=true;
+  ["s-avg","s-tir","s-mm","s-gmi"].forEach(id=>document.getElementById(id).textContent="–");
+  document.getElementById("s-period").textContent="CSVを読み込んでください";
+  document.getElementById("s-tirbar").innerHTML="";document.getElementById("s-mmt").textContent="";
+  renderLogs();setSaveStatus("");
+};
+(()=>{const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());
+  document.getElementById("logTime").value=d.toISOString().slice(0,16)})();
+loadState();
+try{document.getElementById("apiKey").value=localStorage.getItem("libre-anthropic-key")||""}catch(e){}
+</script>
+</body>
+</html>
